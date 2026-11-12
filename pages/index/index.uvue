@@ -265,7 +265,7 @@ import { showAppToast } from '../../utils/toast.uts'
 import { openLocation } from '../../utils/openLocation.uts'
 import { showAppModal, type AppModalSuccess } from '../../utils/modal.uts'
 import { ref, reactive, computed, nextTick } from 'vue';
-import { isDeviceSubscribeSupported, authorizeDevice, authorizeGeofence, topUpGeofenceQuota, checkDeviceSubscribed, checkTemplateSubscribed, fetchNotifyQuota, fetchNotifyStatusEnabled, getCachedQuota, isSubscribeMainSwitchOff, getDeviceSubscribeStatus, isAcceptDeviceStatus, clearDeviceSubscribeStatus, clearAllDeviceSubscribeStatus, type DeviceAuthorizeOutcome } from '../../utils/notify.uts'
+import { isDeviceSubscribeSupported, authorizeDevice, authorizeGeofence, topUpGeofenceQuota, checkDeviceSubscribed, checkTemplateSubscribed, fetchNotifyQuota, fetchNotifyStatusEnabled, getCachedQuota, isSubscribeMainSwitchOff, getDeviceSubscribeStatus, isAcceptDeviceStatus, clearDeviceSubscribeStatus, clearAllDeviceSubscribeStatus, isAlarmOtherSeen, type DeviceAuthorizeOutcome } from '../../utils/notify.uts'
 import { getCustomDeviceList, getUserDeviceList, getDeviceDetail, getDevicePos,getTrackPos,delDevice,logout as logoutRequest, getMessageUnreadCount, getHomePlatformAppId } from '../../api/request.uts'
 import CoordTransform from '../../utils/coordTransform.uts'
 import { getTodayZeroTime } from '../../utils/gettime.uts'
@@ -1681,9 +1681,15 @@ const handleSubscribeTap = async (): Promise<void> => {
     // 锁定本次授权针对的设备：授权弹窗期间用户可能切换设备，结果只能写回发起授权的设备
     const tappingDeviceNo = currentCarDeviceNo.value
 
-    // 两条通道都已开启：不弹任何授权窗，只静默续攒一次围栏额度
+    // 两条通道都已开启：不弹授权窗，只静默续攒一次围栏额度
     // （一次性订阅每次在点击链内调用 +1 额度，勾过「总是保持」时用户无感）
     if (deviceSubscribed.value && geofenceSubscribed.value) {
+        // 【2026-11-12】老用户补授权：设备订阅与围栏都已开启的用户走不到下面的授权流程，
+        // 而新增的「非枚举告警兜底模板」从未授权过 ⇒ 长尾告警（拆除/开机/SOS 等）永远没有
+        // 微信额度，只剩站内信。这里只在从未引导过时补一次（会弹一次窗），之后不再打扰。
+        if (!isAlarmOtherSeen()) {
+            void authorizeGeofence()
+        }
         topUpGeofenceQuota(geofenceSubscribed.value)
         showAppModal({
             title: '车辆告警通知',

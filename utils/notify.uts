@@ -23,6 +23,18 @@ const QUOTA_STORAGE_KEY = 'wx_subscribe_quota'
 const DEFAULT_BIZ_CODE = 'alarm'
 /** 围栏进出告警的专属模板场景码（后端 wx.subscribe.templates.geofence，微信侧为一次性订阅） */
 const GEOFENCE_BIZ_CODE = 'geofence'
+/**
+ * 非枚举告警兜底模板场景码（后端 wx.subscribe.templates.alarm-other）。
+ *
+ * 用途：告警类型不在设备模板 enum_string5 的四个枚举内（超速/停留超时/震动/低电量）时，
+ * 服务端改走这个「设备告警通知」模板（字段全自由文本），卡片上能显示**真实告警名**
+ * 而不是被塞成「震动告警」。它是一次性订阅，必须由前端授权才有额度。
+ */
+const ALARM_OTHER_BIZ_CODE = 'alarm-other'
+/** alarm-other 是否已被用户勾选「总是保持以上选择」（决定静默续攒时能否带上它） */
+const ALARM_OTHER_ALWAYS_KEY = 'wx_alarm_other_always'
+/** alarm-other 是否已主动引导过授权（只打扰一次：老用户设备/围栏都已订阅时也能补上新通道） */
+const ALARM_OTHER_SEEN_KEY = 'wx_alarm_other_seen'
 
 /**
  * 设备订阅状态缓存前缀。
@@ -285,25 +297,102 @@ export async function authorizeDevice(deviceNo : string, bizCode : string = DEFA
 }
 
 /**
- * 围栏进出告警授权（专属模板「围栏进出通知」）
+ * 收集需要「一次性订阅」授权的模板 ID：围栏进出 + 非枚举告警兜底。
  *
- * 为什么单独一个通道：设备订阅模板（type=3）的关键词枚举由微信平台生成且封闭，
- * 本小程序「设备管理」类目下设备模板 enum_string5 只有「超速/停留超时/震动/低电量」四值，
- * 实测把「进围栏」填进去微信直接 47003，**物理上无法表达进出围栏**。围栏告警因此走
- * 「围栏进出通知」模板（thing1 围栏名称 / phrase5 活动状态 = 进入围栏·离开围栏）。
+ * 两者都走 wx.requestSubscribeMessage，合并到同一次调用只需用户点一次「允许」，
+ * 且各模板额度独立计数（微信按 openid + 模板分别记）。微信单次最多 3 个模板，这里最多 2 个。
  *
- * ⚠️ 该模板微信侧是 **type=2 一次性订阅**：一次授权 = 1 条额度，用完即 43101。
+ * ⚠️ 本函数只读本地缓存（不 await 网络），因为调用方必须在 tap 手势链内同步发起授权。
+ */
+function onceTemplateIds() : Array<string> {
+    const ids : Array<string> = []
+    appendOnceTemplateId(ids, GEOFENCE_BIZ_CODE)
+    appendOnceTemplateId(ids, ALARM_OTHER_BIZ_CODE)
+    return ids
+}
+
+/**
+ * 把某场景的模板 ID 追加进列表（按 ID 去重）。
+ * 不用数组 indexOf：uni-app x 的 UTS 数组方法支持面窄，项目内一律用循环判定。
+ */
+function appendOnceTemplateId(ids : Array<string>, bizCode : string) : void {
+    const item = getCachedQuota(bizCode)
+    if (item == null || item.templateId == '') {
+        return
+    }
+    for (let i = 0; i < ids.length; i++) {
+        if (ids[i] == item.templateId) return
+    }
+    ids.push(item.templateId)
+}
+
+/**
+ * 读取「alarm-other 是否已被勾选总是保持」的本地标记。
+ * 未勾选时不得在静默续攒里带上它，否则每次点击都会弹一次授权窗。
+ */
+function isAlarmOtherAlwaysKeep() : boolean {
+    try {
+        const raw = uni.getStorageSync(ALARM_OTHER_ALWAYS_KEY)
+        if (raw == null) return false
+        return raw.toString() == '1'
+    } catch (error) {
+        return false
+    }
+}
+
+function saveAlarmOtherAlwaysKeep(value : boolean) : void {
+    try {
+        uni.setStorageSync(ALARM_OTHER_ALWAYS_KEY, value ? '1' : '0')
+    } catch (error) {
+        console.warn('[notify] 保存兜底模板订阅标记失败:', error)
+    }
+}
+
+/**
+ * 兜底模板是否已主动引导过授权。
+ *
+ * 老用户（设备订阅 + 围栏都已开启）点「开启通知」会走「已订阅」分支直接弹说明，
+ * 永远不会再进授权流程 ⇒ 新的兜底模板永远拿不到额度，长尾告警只剩站内信。
+ * 因此首页在「已订阅」分支里用它做一次补授权，之后不再打扰。
+ */
+export function isAlarmOtherSeen() : boolean {
+    try {
+        const raw = uni.getStorageSync(ALARM_OTHER_SEEN_KEY)
+        if (raw == null) return false
+        return raw.toString() == '1'
+    } catch (error) {
+        return false
+    }
+}
+
+function saveAlarmOtherSeen() : void {
+    try {
+        uni.setStorageSync(ALARM_OTHER_SEEN_KEY, '1')
+    } catch (error) {
+        console.warn('[notify] 保存兜底模板引导标记失败:', error)
+    }
+}
+
+/**
+ * 一次性订阅授权（围栏进出 + 非枚举告警兜底，同一次弹窗）。
+ *
+ * 为什么合并：两者都是一次性订阅模板，合并后用户只点一次；分开点两次不仅体验差，
+ * 第二次还极易被微信判定为脱离手势链而静默失败（历史坑：围栏授权排在设备订阅 await 之后）。
+ *
  * ⚠️ 本函数**必须同步发起**，内部不得 await 任何网络请求：模板 ID 只从本地缓存读取
  *    （缓存由 refreshSubscribeState 在 onShow 时预热）；缓存缺失时直接返回 noTemplate。
- *    旧实现在这里 await fetchNotifyQuota() 且排在 await authorizeDevice() 之后，
- *    早就脱离 tap 手势链，微信静默拒绝 ⇒ 用户「点了允许」却始终 43101。
+ *
+ * @return 以围栏模板为主的结果（UI 的「围栏已开启」判定依赖它）；围栏模板未配置时
+ *         以兜底模板为主，只要任一 accept 就算成功，避免兜底通道被误判为不可用。
  */
 export function authorizeGeofence() : Promise<DeviceAuthorizeOutcome> {
-    const item = getCachedQuota(GEOFENCE_BIZ_CODE)
-    if (item == null || item.templateId == '') {
+    const ids = onceTemplateIds()
+    if (ids.length == 0) {
         return Promise.resolve({ status: 'noTemplate', errMsg: '', errCode: 0, templateId: '', sn: '', modelId: '' })
     }
-    return callGeofenceAuthorize(item.templateId)
+    const geofence = getCachedQuota(GEOFENCE_BIZ_CODE)
+    const primaryId = geofence != null && geofence.templateId != '' ? geofence.templateId : ids[0]
+    return callOnceAuthorize(ids, primaryId)
 }
 
 /**
@@ -322,13 +411,23 @@ export function topUpGeofenceQuota(alwaysKeep : boolean) : void {
     if (!alwaysKeep) {
         return
     }
-    const item = getCachedQuota(GEOFENCE_BIZ_CODE)
-    if (item == null || item.templateId == '') {
+    const tmplIds : Array<string> = []
+    const geofence = getCachedQuota(GEOFENCE_BIZ_CODE)
+    if (geofence != null && geofence.templateId != '') {
+        tmplIds.push(geofence.templateId)
+    }
+    // 兜底模板只在用户同样勾选过「总是保持」时才捎带续攒：
+    // 未勾选却带上它，每次点击都会重新弹一次授权窗，严重打扰用户。
+    const other = getCachedQuota(ALARM_OTHER_BIZ_CODE)
+    if (other != null && other.templateId != '' && isAlarmOtherAlwaysKeep()) {
+        tmplIds.push(other.templateId)
+    }
+    if (tmplIds.length == 0) {
         return
     }
     try {
         uni.requestSubscribeMessage({
-            tmplIds: [item.templateId],
+            tmplIds: tmplIds,
             success: () => {},
             fail: (err : any) => {
                 const errObj = err as UTSJSONObject
@@ -343,20 +442,37 @@ export function topUpGeofenceQuota(alwaysKeep : boolean) : void {
     }
 }
 
-function callGeofenceAuthorize(templateId : string) : Promise<DeviceAuthorizeOutcome> {
+/**
+ * 发起一次性订阅授权（可同时包含围栏与兜底模板）。
+ *
+ * @param tmplIds           一次请求的全部模板 ID
+ * @param primaryTemplateId 用于判定 UI 状态的主模板（围栏优先）
+ */
+function callOnceAuthorize(tmplIds : Array<string>, primaryTemplateId : string) : Promise<DeviceAuthorizeOutcome> {
     return new Promise((resolve) => {
         uni.requestSubscribeMessage({
-            tmplIds: [templateId],
+            tmplIds: tmplIds,
             success: (res : any) => {
                 const resObj = res as UTSJSONObject
-                const rawValue = resObj[templateId]
+                // 一次性订阅必须上报后端记账：本地额度为 0 时服务端 send() 会直接 skipped，
+                // 表现为「用户明明点了允许却收不到」。服务端按 accept 的模板 ID 逐个 +1
+                // （longterm 通道的围栏模板会被跳过，不污染账本）。
+                reportOnceResult(resObj)
+                // 兜底模板是一次性订阅，记录它是否被勾选「总是保持」，供后续静默续攒决定是否捎带
+                const other = getCachedQuota(ALARM_OTHER_BIZ_CODE)
+                if (other != null && other.templateId != '') {
+                    const rawOther = resObj[other.templateId]
+                    const otherValue = rawOther != null ? rawOther.toString() : ''
+                    refreshAlarmOtherAlwaysKeep(otherValue == 'accept')
+                }
+                const rawValue = resObj[primaryTemplateId]
                 const value = rawValue != null ? rawValue.toString() : ''
                 let status : DeviceAuthorizeStatus = 'fail'
                 if (value == 'accept') status = 'accept'
                 else if (value == 'ban') status = 'ban'
                 else if (value == 'filter') status = 'filter'
                 // 未拿到该模板结果时按失败处理（可重试），不能当成「用户拒绝」
-                resolve({ status: status, errMsg: status == 'fail' ? '未获取到授权结果，请重试' : '', errCode: 0, templateId: templateId, sn: '', modelId: '' })
+                resolve({ status: status, errMsg: status == 'fail' ? '未获取到授权结果，请重试' : '', errCode: 0, templateId: primaryTemplateId, sn: '', modelId: '' })
             },
             fail: (err : any) => {
                 const errObj = err as UTSJSONObject
@@ -368,11 +484,33 @@ function callGeofenceAuthorize(templateId : string) : Promise<DeviceAuthorizeOut
                     const parsed = parseInt(rawCode.toString())
                     if (!isNaN(parsed)) errCode = parsed
                 }
-                console.warn('[notify] 围栏订阅授权失败, errCode=' + errCode.toString() + ':', errMsg)
-                resolve({ status: 'fail', errMsg: errMsg, errCode: errCode, templateId: templateId, sn: '', modelId: '' })
+                console.warn('[notify] 一次性订阅授权失败, errCode=' + errCode.toString() + ':', errMsg)
+                resolve({ status: 'fail', errMsg: errMsg, errCode: errCode, templateId: primaryTemplateId, sn: '', modelId: '' })
             }
         })
     })
+}
+
+/**
+ * 授权后异步刷新「兜底模板是否总是保持」标记（不参与手势链，失败只影响续攒策略）。
+ */
+async function refreshAlarmOtherAlwaysKeep(accepted : boolean) : Promise<void> {
+    const other = getCachedQuota(ALARM_OTHER_BIZ_CODE)
+    if (other == null || other.templateId == '') {
+        return
+    }
+    // 走到这里说明用户已经看过授权弹窗（success 回调），后续不再主动补授权
+    saveAlarmOtherSeen()
+    if (!accepted) {
+        saveAlarmOtherAlwaysKeep(false)
+        return
+    }
+    try {
+        const always = await checkTemplateSubscribed(other.templateId)
+        saveAlarmOtherAlwaysKeep(always)
+    } catch (error) {
+        console.warn('[notify] 查询兜底模板订阅状态失败:', error)
+    }
 }
 
 function callDeviceSubscribe(sn : string, snTicket : string, modelId : string, templateId : string) : Promise<DeviceAuthorizeOutcome> {
