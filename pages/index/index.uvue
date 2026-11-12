@@ -28,6 +28,13 @@
                 <view class="banner">
                     <image src="../../static/banner.png" mode="aspectFit" class="banner-image"></image>
                 </view>
+                <!-- 公告条：text 为空即无公告，整条不渲染；link 为空时只显示文字、不显示复制按钮 -->
+                <view class="notice-bar" v-if="noticeVisible">
+                    <text class="notice-text">{{ noticeText }}</text>
+                    <view class="notice-btn" v-if="noticeLink.length > 0" @click="copyNoticeLink">
+                        <text class="notice-btn-text">复制</text>
+                    </view>
+                </view>
                 <view class="subscribe-row" v-if="subscribeAvailable && checkToken() && hasDevice" @click="handleSubscribeTap">
                     <image src="../../static/msg.png" mode="aspectFit" class="subscribe-icon"></image>
                     <view class="subscribe-text">
@@ -287,7 +294,7 @@ import { openLocation } from '../../utils/openLocation.uts'
 import { showAppModal, type AppModalSuccess } from '../../utils/modal.uts'
 import { ref, reactive, computed, nextTick } from 'vue';
 import { isDeviceSubscribeSupported, authorizeDevice, authorizeGeofence, topUpGeofenceQuota, checkTemplateSubscribed, fetchNotifyQuota, fetchNotifyStatusEnabled, getCachedQuota, isSubscribeMainSwitchOff, getDeviceSubscribeStatus, isAcceptDeviceStatus, clearDeviceSubscribeStatus, clearAllDeviceSubscribeStatus, getGeofenceSubscribed, isAlarmOtherSeen, type DeviceAuthorizeOutcome } from '../../utils/notify.uts'
-import { getCustomDeviceList, getUserDeviceList, getDeviceDetail, getDevicePos,getTrackPos,delDevice,logout as logoutRequest, getMessageUnreadCount, getHomePlatformAppId, getCustomerServiceConfig } from '../../api/request.uts'
+import { getCustomDeviceList, getUserDeviceList, getDeviceDetail, getDevicePos,getTrackPos,delDevice,logout as logoutRequest, getMessageUnreadCount, getHomePlatformAppId, getCustomerServiceConfig, getHomeNotice } from '../../api/request.uts'
 import { buildCustomerServiceConfig, emptyCustomerService, getCurrentAppId, hasAnyChannel, legacyCustomerService, openCustomerService, splitServicePhones } from '../../common/customerService.uts'
 import type { CustomerServiceConfig } from '../../common/customerService.uts'
 import customerServicePopup from '../../components/customerServicePopup.uvue'
@@ -486,6 +493,38 @@ let csFabStartClientX = 0
 let csFabStartClientY = 0
 let csFabStartLeft = 0
 let csFabStartTop = 0
+
+// —— 首页公告（GET /home/notice）——
+// 单条公告 = 一段文字 + 一个链接；text 为空即视为无公告，不渲染公告条
+const noticeText = ref('')
+const noticeLink = ref('')
+const noticeVisible = computed<boolean>(() => noticeText.value.length > 0)
+
+// onShow 拉取；失败静默，公告不能阻塞/拖垮首页渲染
+const loadHomeNotice = async () => {
+    try {
+        const res = await getHomeNotice()
+        if (!isBusinessSuccessCode(res.code)) return
+        const text = res.data.getString('text', '') ?? ''
+        const link = res.data.getString('link', '') ?? ''
+        noticeText.value = text.trim()
+        noticeLink.value = link.trim()
+    } catch (error) {
+        // 公告是弱依赖：接口挂了就当没有公告
+        console.warn('获取首页公告失败（静默）:', error)
+    }
+}
+
+// 复制公告链接：只能复制到剪贴板由用户到浏览器打开，小程序内不能直接下载 APP
+const copyNoticeLink = () => {
+    if (noticeLink.value.length == 0) return
+    uni.setClipboardData({
+        data: noticeLink.value,
+        success: () => {
+            showAppToast({ title: '链接已复制，请到浏览器打开', icon: 'none' })
+        }
+    })
+}
 
 // —— 客服配置（接口下发，不再写死企业与链接）——
 // 全未配置时 csEnabled=false，悬浮球与入口整体不渲染
@@ -2011,6 +2050,8 @@ const handleSubscribeTap = async (): Promise<void> => {
 }
 
 onShow(async () => {
+    // 公告与登录态无关（匿名接口），每次回到首页刷新一次，失败静默
+    void loadHomeNotice()
     // 客服二维码是 7 天签名地址：常驻页每次回到前台检查是否该重拉
     refreshCustomerServiceConfigIfStale()
     if (checkToken()) {
@@ -2179,6 +2220,37 @@ onLoad(() => {
                 width: 100%;
                 height: 300rpx;
             }
+
+        // 公告条：浅黄底卡片，文字 + 右侧橙色「复制」按钮
+        .notice-bar {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            margin: 15rpx 0 12rpx 0;
+            padding: 22rpx 24rpx;
+            border-radius: 16rpx;
+            background-color: #FDF3E1;
+
+            .notice-text {
+                flex: 1;
+                font-size: 26rpx;
+                line-height: 42rpx;
+                color: #4A4032;
+            }
+
+            .notice-btn {
+                flex-shrink: 0;
+                margin-left: 20rpx;
+                padding: 12rpx 28rpx;
+                border-radius: 10rpx;
+                background-color: #F59A23;
+
+                .notice-btn-text {
+                    font-size: 26rpx;
+                    color: #fff;
+                }
+            }
+        }
 
         .subscribe-row {
             display: flex;

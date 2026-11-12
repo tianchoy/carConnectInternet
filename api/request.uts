@@ -50,6 +50,8 @@ const messageUnreadCountUrl = '/app/message/unreadCount'
 const homePlatformAppUrl = '/home/platform/app'
 // 客服配置（匿名）：设备端首页悬浮球与个人中心「人工客服」共用
 const customerServiceUrl = '/home/customerService'
+// 首页公告（匿名只读）：data 为 { text, link }，text 为空即视为无公告
+const homeNoticeUrl = '/home/notice'
 const geocoderAddressUrl = '/geocoder/address'
 const deviceShareUrl = '/share/device'
 const deviceShareSentUrl = '/share/device/sent'
@@ -436,6 +438,26 @@ export const getCustomerServiceConfig = (appId: string = ''): Promise<CustomerSe
         return customerServiceResponse(raw)
     })
 }
+export type HomeNoticeResponse = { code: number, msg: string, data: UTSJSONObject }
+
+/**
+ * 获取首页公告（匿名可访问）。
+ *
+ * <p>data 结构：{ text: string, link: string }。
+ * text 为空表示无公告（不渲染公告条），link 为空表示不展示「复制」按钮。
+ * 接口异常或无配置时后端返回 data:null，这里统一转成空对象，由页面按空串忽略。</p>
+ */
+export const getHomeNotice = (): Promise<HomeNoticeResponse> => {
+    return getSilently(homeNoticeUrl).then((raw: any): HomeNoticeResponse => {
+        const response = asJSONObject(raw)
+        return {
+            code: getResponseCode(response),
+            msg: getResponseMessage(response),
+            data: getResponseDataObject(response)
+        }
+    })
+}
+
 export const editDeviceInfo = (data: UTSJSONObject): Promise<BasicResponse> => put(updateDevice, data).then((raw: any): BasicResponse => { return basicResponse(raw) })
 export const getDeviceDetail = (deviceId: string): Promise<DeviceDetailResponse> => get(`${deviceDetail}${deviceId}`).then((raw: any): DeviceDetailResponse => {
     return deviceDetailResponse(raw)
