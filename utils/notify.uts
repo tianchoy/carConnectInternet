@@ -432,7 +432,8 @@ export function authorizeGeofence() : Promise<DeviceAuthorizeOutcome> {
  *
  * 用户勾选「总是保持以上选择」后，每次在点击链内调用 requestSubscribeMessage 不再弹窗，
  * 但微信仍会为该用户 +1 条额度。这样用户正常用小程序就能持续攒出围栏告警的下发额度；
- * 否则围栏模板一旦额度耗尽就回落设备模板，卡片文案退化成「震动告警」。
+ * 否则围栏模板一旦额度耗尽，微信侧直接静默（站内信与 App 推送仍在）。
+ * 同一调用顺带为「非枚举告警兜底模板」续攒，但仅限用户也勾过该模板的「总是保持」。
  *
  * @param alwaysKeep 用户是否已在设置页勾选「总是保持以上选择」（= checkTemplateSubscribed 结果）。
  *                   为 false 时必须跳过：未勾选时每次调用都会弹订阅窗，会严重打扰用户。
