@@ -1,3 +1,4 @@
+/// <reference path="../uts-shim.d.ts" />
 import { get, getSilently, post, put, remove } from "./http";
 import { asJSONObject, getResponseCode, getResponseDataArray, getResponseDataObject, getResponseMessage } from "./response";
 

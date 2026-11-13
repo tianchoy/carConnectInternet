@@ -1,3 +1,4 @@
+/// <reference path="../uts-shim.d.ts" />
 // 距离计算服务 - 使用稳定的直线距离计算
 export class DistanceService {
     // 配置常量

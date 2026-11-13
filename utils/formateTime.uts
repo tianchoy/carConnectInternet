@@ -1,3 +1,4 @@
+/// <reference path="../uts-shim.d.ts" />
 // utils/formatTime.uts
 
 function pad(value: number): string {

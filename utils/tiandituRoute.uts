@@ -1,3 +1,4 @@
+/// <reference path="../uts-shim.d.ts" />
 // utils/tiandituRoute.js
 
 // 配置常量（建议将密钥放在配置文件中）

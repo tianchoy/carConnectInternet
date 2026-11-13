@@ -1,3 +1,4 @@
+/// <reference path="../uts-shim.d.ts" />
 // utils/coordTransform.uts
 
 /**

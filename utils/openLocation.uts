@@ -1,3 +1,4 @@
+/// <reference path="../uts-shim.d.ts" />
 import { showAppToast } from './toast.uts'
 
 export type OpenLocationParams = {

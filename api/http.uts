@@ -1,3 +1,4 @@
+/// <reference path="../uts-shim.d.ts" />
 import { asJSONObject, getResponseCode, getResponseMessage } from './response.uts'
 import { showAppToast } from '../utils/toast.uts'
 // 定义类型

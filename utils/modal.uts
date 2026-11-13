@@ -1,3 +1,4 @@
+/// <reference path="../uts-shim.d.ts" />
 export class AppModalSuccess {
 	confirm: boolean = false
 	cancel: boolean = false

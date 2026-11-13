@@ -1,3 +1,4 @@
+/// <reference path="../uts-shim.d.ts" />
 export type DeviceItem = {
 	plateNo: string
 	deviceNo: string
