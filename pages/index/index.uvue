@@ -28,7 +28,7 @@
                 <view class="banner">
                     <image src="../../static/banner.png" mode="aspectFit" class="banner-image"></image>
                 </view>
-                <!-- 公告条：text 为空即无公告，整条不渲染；link 为空时只显示文字、不显示复制按钮 -->
+                <!-- 公告条：enabled=false 或 text 为空即无公告，整条不渲染；link 为空时只显示文字、不显示复制按钮 -->
                 <view class="notice-bar" v-if="noticeVisible">
                     <text class="notice-text">{{ noticeText }}</text>
                     <view class="notice-btn" v-if="noticeLink.length > 0" @click="copyNoticeLink">
@@ -495,18 +495,29 @@ let csFabStartLeft = 0
 let csFabStartTop = 0
 
 // —— 首页公告（GET /home/notice）——
-// 单条公告 = 一段文字 + 一个链接；text 为空即视为无公告，不渲染公告条
+// 单条公告 = enabled 开关 + 一段文字 + 一个链接
+// enabled=false 时后台控制不展示（即使有文案），text 为空同样视为无公告
+const noticeEnabled = ref(false)
 const noticeText = ref('')
 const noticeLink = ref('')
-const noticeVisible = computed<boolean>(() => noticeText.value.length > 0)
+const noticeVisible = computed<boolean>(() => noticeEnabled.value && noticeText.value.length > 0)
 
 // onShow 拉取；失败静默，公告不能阻塞/拖垮首页渲染
 const loadHomeNotice = async () => {
     try {
         const res = await getHomeNotice()
         if (!isBusinessSuccessCode(res.code)) return
+        // 后端 enabled 开关优先：关闭即清空，避免残留上一次的公告文案
+        const enabled = res.data.getBoolean('enabled', false)
+        if (!enabled) {
+            noticeEnabled.value = false
+            noticeText.value = ''
+            noticeLink.value = ''
+            return
+        }
         const text = res.data.getString('text', '') ?? ''
         const link = res.data.getString('link', '') ?? ''
+        noticeEnabled.value = true
         noticeText.value = text.trim()
         noticeLink.value = link.trim()
     } catch (error) {

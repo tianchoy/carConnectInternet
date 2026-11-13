@@ -443,9 +443,10 @@ export type HomeNoticeResponse = { code: number, msg: string, data: UTSJSONObjec
 /**
  * 获取首页公告（匿名可访问）。
  *
- * <p>data 结构：{ text: string, link: string }。
+ * <p>data 结构：{ enabled: boolean, text: string, link: string }。
+ * enabled 为后台总开关，false 时前端不展示公告（即使 text 有值）；
  * text 为空表示无公告（不渲染公告条），link 为空表示不展示「复制」按钮。
- * 接口异常或无配置时后端返回 data:null，这里统一转成空对象，由页面按空串忽略。</p>
+ * 接口异常或无配置时后端返回 data:null，这里统一转成空对象，由页面按默认值忽略。</p>
  */
 export const getHomeNotice = (): Promise<HomeNoticeResponse> => {
     return getSilently(homeNoticeUrl).then((raw: any): HomeNoticeResponse => {
