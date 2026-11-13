@@ -1,4 +1,3 @@
-/// <reference path="../uts-shim.d.ts" />
 import { isBusinessSuccessCode } from '../api/response.uts'
 import { getNotifyQuota, getDeviceTicket, getNotifyStatus, reportSubscribeResults, type NotifyQuotaItem } from '../api/request.uts'
 

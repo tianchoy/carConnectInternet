@@ -1,4 +1,3 @@
-/// <reference path="../../uts-shim.d.ts" />
 export type SmsRegisterContext = {
 	phonenumber: string
 	smsCode: string

@@ -1,4 +1,3 @@
-/// <reference path="../uts-shim.d.ts" />
 // 获取用户当前位置（GCJ02 / 腾讯系，与后端设备坐标经 CoordTransform 转换后的坐标系一致）
 export type UserLocation = {
 	latitude: number

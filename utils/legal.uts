@@ -1,4 +1,3 @@
-/// <reference path="../uts-shim.d.ts" />
 export const userAgreement = `
 欢迎使用车联网平台！
 

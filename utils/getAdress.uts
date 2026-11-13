@@ -1,4 +1,3 @@
-/// <reference path="../uts-shim.d.ts" />
 const DEFAULT_TK = '1e3374be3d63de65d44dbfdc7b311afb'
 
 type AddressResult = {

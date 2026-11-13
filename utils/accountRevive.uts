@@ -1,4 +1,3 @@
-/// <reference path="../uts-shim.d.ts" />
 import { showAppModal } from './modal.uts'
 import { showAppToast } from './toast.uts'
 import { reviveAccount } from '../api/request.uts'

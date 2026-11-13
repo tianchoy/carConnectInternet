@@ -1,4 +1,3 @@
-/// <reference path="../uts-shim.d.ts" />
 export function showAppToast(options: ShowToastOptions): void {
 	uni.showToast(options)
 }

@@ -1,4 +1,3 @@
-/// <reference path="../uts-shim.d.ts" />
 // 天地图道路规划服务
 type RouteOptions = {
     retryCount?: number

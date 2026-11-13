@@ -1,4 +1,3 @@
-/// <reference path="../uts-shim.d.ts" />
 /**
  * 客服渠道统一封装（设备小程序）
  *
