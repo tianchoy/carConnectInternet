@@ -35,6 +35,12 @@
                         <text class="notice-btn-text">复制</text>
                     </view>
                 </view>
+                <view class="notice-bar" v-if="!noticeVisible && noticeText.length == 0">
+                    <text class="notice-text">中导物联小程序即将迁移平台，请到您手机应用市场里搜索“中导物联”或点击右侧复制按钮到浏览器里打开，下载“中导物联”APP使用。所遇到的任何问题，请联系小程序或APP内专属客服为您解决。</text>
+                    <view class="notice-btn" v-if="noticeLink.length > 0" @click="copyNoticeLink">
+                        <text class="notice-btn-text">复制</text>
+                    </view>
+                </view>
                 <view class="subscribe-row" v-if="subscribeAvailable && checkToken() && hasDevice" @click="handleSubscribeTap">
                     <image src="../../static/msg.png" mode="aspectFit" class="subscribe-icon"></image>
                     <view class="subscribe-text">
@@ -507,18 +513,13 @@ const loadHomeNotice = async () => {
     try {
         const res = await getHomeNotice()
         if (!isBusinessSuccessCode(res.code)) return
-        // 后端 enabled 开关优先：关闭即清空，避免残留上一次的公告文案
+        // 后端 enabled 开关优先：关闭时清空文案（走写死的兜底公告）
         const enabled = res.data.getBoolean('enabled', false)
-        if (!enabled) {
-            noticeEnabled.value = false
-            noticeText.value = ''
-            noticeLink.value = ''
-            return
-        }
         const text = res.data.getString('text', '') ?? ''
         const link = res.data.getString('link', '') ?? ''
-        noticeEnabled.value = true
-        noticeText.value = text.trim()
+        noticeEnabled.value = enabled
+        noticeText.value = enabled ? text.trim() : ''
+        // link 即使 enabled=false 也要保留：兜底公告块的「复制」按钮依赖它
         noticeLink.value = link.trim()
     } catch (error) {
         // 公告是弱依赖：接口挂了就当没有公告
